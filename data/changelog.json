@@ -1,0 +1,50 @@
+{
+  "version": "2026-12-16b",
+  "member": {
+    "title": "📝 Ashvane update: competitive, 1v1 pings and more",
+    "color": "#22e4ff",
+    "lines": [
+      "**🎭 Self roles are back**",
+      "Pick your device, region, pronouns and pings in {#selfroles}.",
+      "",
+      "**⚔️ Ranked competitive**",
+      "Challenge anyone to a ranked match and climb the leaderboard. Everyone starts at 1000 Elo in each mode.",
+      "• `/challenge @player mode` · they accept in {#compchallenges}",
+      "• `/result match score` after you play · the other player confirms it",
+      "• `/comp profile` · `/comp leaderboard` · `/comp history`",
+      "• Results and live leaderboards in {#compresults}",
+      "",
+      "**🥊 /1v1**",
+      "Use `/1v1` to ping the 1v1 role with your mode and region. You get **5 pings a day, 1 hour apart**. Pings over the limit in {#request1v1} are removed.",
+      "",
+      "**🎟️ Live tier test queue**",
+      "See who's waiting for a tier test in each mode in {#queue}. Boosters are first in line 💎",
+      "",
+      "**🎵 Music**",
+      "Music now plays in the Music VCs only.",
+      "",
+      "**🌟 Hall of Fame & 🤡 Hall of Shame**",
+      "Staff can now send the best (and worst) moments straight to {#halloffame} and {#hallofshame}.",
+      "",
+      "-# Ideas or bugs? Open a ticket in {#tickets}."
+    ]
+  },
+  "staff": {
+    "title": "🛡️ Staff update: comp tools and halls",
+    "color": "#b026ff",
+    "lines": [
+      "**🌟 Hall of Fame / 🤡 Hall of Shame (Moderator+)**",
+      "Right-click any message → **Apps** → *Add to Hall of Fame* or *Add to Hall of Shame*. The bot reposts it (with screenshots) and links back to it.",
+      "",
+      "**⚔️ Competitive (Moderator+)**",
+      "Disputed results are posted in staff chat.",
+      "• `/comp resolve match winner score` sets the result · `/comp void match` cancels it · `/comp setelo` fixes someone's Elo",
+      "",
+      "**🥊 1v1 pings**",
+      "Staff skip the 5-a-day limit.",
+      "",
+      "**🎟️ Tier test queue**",
+      "{#queue} now shows every open tier test ticket per mode, who's testing it and any scheduled time."
+    ]
+  }
+}
