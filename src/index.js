@@ -6,6 +6,7 @@ import { ctx } from './lib/context.js';
 import { registerCommands, handleInteraction } from './lib/commands.js';
 import { log } from './lib/logger.js';
 import { COMMUNITY_NAME } from './config/brand.js';
+import { checkEnv, WEB_ENABLED } from './config/env.js';
 
 import security from './modules/security.js';
 import honeypot from './modules/honeypot.js';
@@ -29,6 +30,7 @@ import { startWeb } from './web/server.js';
 
 const MODULES = [security, honeypot, logs, credits, voice, counting, rolesPanels, tickets, verification, levels, welcome, tiertests, giveaways, applications, music, dms, community, competitive];
 ctx.modules = MODULES.map((m) => m.name);
+await checkEnv(); // exits if the bot token or database is missing/unreachable; logs what else is missing
 
 const client = new Client({
   intents: [
@@ -44,7 +46,8 @@ client.once(Events.ClientReady, async (c) => {
   await migrate();
   await ctx.load(client);
   for (const m of MODULES) if (m.init) await Promise.resolve().then(() => m.init(client, ctx)).catch((e) => log.error(`init ${m.name}`, e)); // one broken module must not stop the rest
-  startWeb(ctx);
+  if (WEB_ENABLED) startWeb(ctx);
+  else log.warn('env WEB_ENABLED=0 — built-in website disabled: verification, staff dashboard and transcript pages are not served by this process');
   await registerCommands(client, MODULES);
   c.user.setPresence({ status: 'online', activities: [{ name: COMMUNITY_NAME, type: ActivityType.Watching }] });
   log.info(`Ready: ${MODULES.length} modules`);

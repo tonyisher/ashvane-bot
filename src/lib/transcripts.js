@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { q } from './db.js';
 import { TRANSCRIPT_DAYS } from '../config/tickets.js';
+import { TRANSCRIPTS_URL } from '../config/env.js';
 
 export async function migrateTranscripts() {
   await q(`CREATE TABLE IF NOT EXISTS transcripts (
@@ -57,7 +58,7 @@ export async function createTranscript(channel, { ticketId = null, title, untilI
   const token = crypto.randomBytes(18).toString('base64url');
   await q('INSERT INTO transcripts (token, guild_id, ticket_id, title, data, expires_at) VALUES ($1,$2,$3,$4,$5, now() + $6::interval)',
     [token, guild.id, ticketId, title || channel.name, JSON.stringify(data), `${TRANSCRIPT_DAYS} days`]);
-  return { token, url: `${process.env.TRANSCRIPTS_URL}/transcript/${token}`, count: msgs.length, humanCount: msgs.filter((m) => !m.author.bot).length };
+  return { token, url: TRANSCRIPTS_URL ? `${TRANSCRIPTS_URL}/transcript/${token}` : null, count: msgs.length, humanCount: msgs.filter((m) => !m.author.bot).length };
 }
 
 export async function purgeExpiredTranscripts() { await q('DELETE FROM transcripts WHERE expires_at < now()'); }

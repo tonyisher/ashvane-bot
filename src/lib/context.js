@@ -12,7 +12,10 @@ export const ctx = {
   client: null, guild: null, roles: {}, channels: {},
   async load(client) {
     this.client = client;
-    this.guild = await client.guilds.fetch(process.env.GUILD_ID);
+    this.guild = process.env.GUILD_ID
+      ? await client.guilds.fetch(process.env.GUILD_ID).catch((e) => { log.warn(`env GUILD_ID: can't fetch ${process.env.GUILD_ID} (${e.message}); using the first server instead`); return client.guilds.cache.first(); })
+      : client.guilds.cache.first(); // no GUILD_ID: first server the bot is in (warned at startup)
+    if (!this.guild) throw new Error('No server available — set GUILD_ID or invite the bot to a server');
     await this.guild.roles.fetch();
     await this.guild.channels.fetch();
     this.refreshRoles();

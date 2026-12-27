@@ -8,24 +8,18 @@ import {ChannelType, PermissionFlagsBits as P} from 'discord.js';
 import {q, getSetting, setSetting} from '../lib/db.js';
 import {COLORS} from '../lib/context.js';
 import {log} from '../lib/logger.js';
-import {sign, unsign, cookies, clientIp} from './server.js';
+import {sign, unsign, cookies, clientIp, sessionSecret} from './server.js';
 import {replyDm} from '../modules/dms.js';
 import {musicStatus} from '../modules/music.js';
 import {COMMUNITY_NAME, BOT_NAME} from '../config/brand.js';
+import {DASHBOARD_URL} from '../config/env.js';
 
-const BASE = () => process.env.DASHBOARD_URL || 'http://localhost:8820';
+const BASE = () => DASHBOARD_URL;
 const SESSION_H = 12;
 const secure = () => (BASE().startsWith('https') ? '; Secure' : '');
 const setCookie = (res, name, val, maxAgeS) => res.append('Set-Cookie', `${name}=${encodeURIComponent(val)}; Path=/; Max-Age=${maxAgeS}; HttpOnly; SameSite=Lax${secure()}`);
-const csrfFor = (sid) => {
-    const secret = process.env.SESSION_SECRET;
-
-    if (!secret) {
-        throw new Error('SESSION_SECRET must be set');
-    }
-
-    return crypto.createHmac('sha256', secret).update(`csrf:${sid}`).digest('base64url');
-};
+const csrfFor = (sid) => crypto.createHmac('sha256', sessionSecret()).update(`csrf:${sid}`).digest('base64url');
+const OAUTH = () => !!(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET);
 const STARTED = Date.now();
 
 // Staff roles the dashboard can hand out, lowest first. Roles with Administrator are never offered (only owners can).
@@ -139,6 +133,7 @@ export function dashboardRoutes(r, ctx) {
 
     // ---------- pages ----------
     r.get('/dashboard/login', (req, res) => {
+        if (!OAUTH()) return res.status(503).type('html').send(shell(null, 'Discord login is not configured on this server.')); // OAuth off (warned at startup)
         const state = crypto.randomBytes(16).toString('hex');
         res.append('Set-Cookie', `fm_state=${encodeURIComponent(sign({
             state,

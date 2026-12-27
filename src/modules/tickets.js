@@ -13,6 +13,7 @@ import { TICKET_TYPES, STAFF_FULL, INACTIVITY_WARN_H, INACTIVITY_CLOSE_H, CLOSE_
 import { GAME_MODES } from '../config/roles.js';
 import { INVITE, SERVER_LINK, OUR_AD } from '../config/content.js';
 import { BOT_NAME, COMMUNITY_NAME } from '../config/brand.js';
+import { TRANSCRIPTS_URL } from '../config/env.js';
 
 const HOUR = 3600_000;
 const pad = (n) => String(n).padStart(4, '0');
@@ -203,8 +204,9 @@ async function partnerAccept(i, ctx, t) {
   await q('UPDATE tickets SET transcript_token=$2 WHERE id=$1', [t.id, tr.token]);
   await setData(t.id, { accepted: true, acceptedBy: i.user.id });
   if (applicant) {
-    await applicant.send({ embeds: [ctx.embed(COLORS.green).setTitle('🤝 Partnership accepted').setDescription(`Your partnership ticket in ${SERVER_LINK} is complete. Click below to view the transcript.`)],
-      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View transcript').setEmoji('📄').setURL(tr.url))] }).catch(() => {});
+    const link = tr?.url ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View transcript').setEmoji('📄').setURL(tr.url))] : [];
+    await applicant.send({ embeds: [ctx.embed(COLORS.green).setTitle('🤝 Partnership accepted').setDescription(`Your partnership ticket in ${SERVER_LINK} is complete.${link.length ? ' Click below to view the transcript.' : ''}`)],
+      components: link }).catch(() => {});
     await ch.permissionOverwrites.delete(applicant.id, 'Partnership accepted').catch(() => {});
   }
   const rep = t.claimed_by ? `<@${t.claimed_by}>` : `${i.user}`;
@@ -252,13 +254,13 @@ export async function closeTicket(ctx, t, closer, reason = null) {
   const ch = ctx.guild.channels.cache.get(t.channel_id);
   await q("UPDATE tickets SET status='closed', closed_at=now(), closed_by=$2, close_reason=$3 WHERE id=$1", [t.id, closer?.id ?? null, reason]);
   const cfg = TICKET_TYPES[t.type];
-  let tr = t.transcript_token ? { url: `${process.env.TRANSCRIPTS_URL}/transcript/${t.transcript_token}`, humanCount: 1 } : null;
+  let tr = t.transcript_token ? { url: TRANSCRIPTS_URL ? `${TRANSCRIPTS_URL}/transcript/${t.transcript_token}` : null, humanCount: 1 } : null;
   if (!tr && ch) {
     tr = await createTranscript(ch, { ticketId: t.id, title: `${cfg.label} #${pad(t.id)}`, meta: { type: cfg.label, mode: t.mode, opener: t.opener_id, claimedBy: t.claimed_by, closedBy: closer?.id, reason, invite: INVITE } });
     if (tr.humanCount === 0) { await q('DELETE FROM transcripts WHERE token=$1', [tr.token]); tr = null; } // nothing was said: no transcript
     else await q('UPDATE tickets SET transcript_token=$2 WHERE id=$1', [t.id, tr.token]);
   }
-  const linkRow = tr ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View transcript').setEmoji('📄').setURL(tr.url))] : [];
+  const linkRow = tr?.url ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View transcript').setEmoji('📄').setURL(tr.url))] : [];
   await ctx.send('log:tickets', { embeds: [ctx.embed(COLORS.red).setTitle('🔒 Ticket closed').addFields(
     { name: 'Ticket', value: `#${pad(t.id)} · ${cfg.label}${t.mode ? ` (${t.mode})` : ''}`, inline: true },
     { name: 'Opened by', value: `<@${t.opener_id}>`, inline: true },
@@ -270,7 +272,7 @@ export async function closeTicket(ctx, t, closer, reason = null) {
   if (opener && !t.data?.accepted) {
     const rating = new ActionRowBuilder().addComponents([1, 2, 3, 4, 5].map((n) => new ButtonBuilder().setCustomId(`rate:${t.id}:${n}`).setLabel('⭐'.repeat(n)).setStyle(ButtonStyle.Secondary)));
     await opener.send({ embeds: [ctx.embed(COLORS.brand).setTitle('🔒 Ticket closed')
-      .setDescription(`Your ticket **#${pad(t.id)}** in ${SERVER_LINK} has been closed.${reason ? `\n**Reason:** ${reason}` : ''}${tr ? '\n\nClick the button below to view your transcript.' : ''}\n\nHow did we do? Rate your support:`)],
+      .setDescription(`Your ticket **#${pad(t.id)}** in ${SERVER_LINK} has been closed.${reason ? `\n**Reason:** ${reason}` : ''}${tr?.url ? '\n\nClick the button below to view your transcript.' : ''}\n\nHow did we do? Rate your support:`)],
     components: [...linkRow, rating] }).catch(() => {});
   }
   if (ch) { await ch.send({ embeds: [ctx.embed(COLORS.red).setDescription(`🔒 Ticket closed${closer ? ` by ${closer}` : ''}. This channel will be deleted in 5 seconds.`)] }).catch(() => {});

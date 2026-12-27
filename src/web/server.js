@@ -10,23 +10,18 @@ import {verifyRoutes} from './verify.js';
 import {dashboardRoutes, migrateDashboard} from './dashboard.js';
 import {COMMUNITY_NAME, BOT_NAME} from '../config/brand.js';
 
-const SECRET = () => {
-    const secret = process.env.SESSION_SECRET;
-
-    if (!secret) {
-        throw new Error('SESSION_SECRET must be set');
-    }
-
-    return secret;
-};
+// Cookie-signing secret. SESSION_SECRET is optional (warned at startup): without it a random
+// per-boot secret is used, so everyone is logged out whenever the process restarts.
+const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+export const sessionSecret = () => process.env.SESSION_SECRET || EPHEMERAL_SECRET;
 export const sign = (obj) => {
     const b = Buffer.from(JSON.stringify(obj)).toString('base64url');
-    return `${b}.${crypto.createHmac('sha256', SECRET()).update(b).digest('base64url')}`;
+    return `${b}.${crypto.createHmac('sha256', sessionSecret()).update(b).digest('base64url')}`;
 };
 export const unsign = (v) => {
     if (!v || !v.includes('.')) return null;
     const [b, s] = v.split('.');
-    const good = crypto.createHmac('sha256', SECRET()).update(b).digest('base64url');
+    const good = crypto.createHmac('sha256', sessionSecret()).update(b).digest('base64url');
     if (s.length !== good.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(good))) return null;
     const o = JSON.parse(Buffer.from(b, 'base64url').toString());
     if (o.exp && o.exp < Date.now()) return null;

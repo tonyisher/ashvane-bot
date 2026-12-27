@@ -6,6 +6,7 @@ import { ensurePanel } from '../lib/panels.js';
 import { COLORS } from '../lib/context.js';
 import { log } from '../lib/logger.js';
 import { SERVER_LINK } from '../config/content.js';
+import { DASHBOARD_URL } from '../config/env.js';
 
 async function migrate() {
   await q(`CREATE TABLE IF NOT EXISTS verifications (user_id TEXT PRIMARY KEY, ip_hash TEXT, fp_hash TEXT, device_hash TEXT, country TEXT, verified_at TIMESTAMPTZ DEFAULT now())`);
@@ -84,7 +85,7 @@ const buttons = {
     await q(`INSERT INTO verify_links (token, user_id, expires_at) VALUES ($1,$2, now() + interval '${LINK_MINUTES} minutes')`, [token, m.id]);
     return i.reply({ ephemeral: true,
       embeds: [ctx.embed(COLORS.brand).setTitle('🔐 Your private verification link').setDescription(`Press the button to verify. This link is **only for you**: don't share it.\n\nIt works once and expires <t:${Math.floor(Date.now() / 1000) + LINK_MINUTES * 60}:R>. Need a new one? Press **Verify** again.`)],
-      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open my verification link').setEmoji('🔗').setURL(`${process.env.DASHBOARD_URL}/verify/${token}`))] });
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Open my verification link').setEmoji('🔗').setURL(`${DASHBOARD_URL}/verify/${token}`))] });
   },
   async va(i, ctx, action, userId) {
     if (ctx.staffLevel(i.member) < 2 && !ctx.isBypassed(i.member)) return i.reply({ content: 'Moderators and above only.', ephemeral: true });

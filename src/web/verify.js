@@ -3,22 +3,17 @@ import crypto from 'node:crypto';
 import express from 'express';
 import {q} from '../lib/db.js';
 import {log} from '../lib/logger.js';
-import {page, sign, unsign, cookies, clientIp} from './server.js';
+import {page, sign, unsign, cookies, clientIp, sessionSecret} from './server.js';
 import {onVerified, onVerifyFailed} from '../modules/verification.js';
 import {finishDashboardLogin} from './dashboard.js';
 import {COMMUNITY_NAME, INVITE_URL} from '../config/brand.js';
+import {DASHBOARD_URL} from '../config/env.js';
 
-const BASE = () => process.env.DASHBOARD_URL || 'http://localhost:8820';
+const BASE = () => DASHBOARD_URL;
 const REDIRECT = () => `${BASE()}/verify/callback`;
-const hmac = (v) => {
-    const secret = process.env.SESSION_SECRET;
-
-    if (!secret) {
-        throw new Error('SESSION_SECRET must be set')
-    }
-
-    crypto.createHmac('sha256', secret).update(String(v)).digest('hex');
-};
+const hmac = (v) => crypto.createHmac('sha256', sessionSecret()).update(String(v)).digest('hex');
+// reCAPTCHA is optional (warned at startup): active only when both keys are set
+const CAPTCHA = () => !!(process.env.RECAPTCHA_SITE_KEY && process.env.RECAPTCHA_SECRET_KEY);
 const setCookie = (res, name, val, maxAgeS) => res.append('Set-Cookie', `${name}=${encodeURIComponent(val)}; Path=/; Max-Age=${maxAgeS}; HttpOnly; SameSite=Lax${BASE().startsWith('https') ? '; Secure' : ''}`);
 const esc = (s = '') => String(s).replace(/[&<>"]/g, (c) => ({
     '&': '&amp;',
@@ -39,6 +34,7 @@ const limited = (ip, max = 12, windowMs = 10 * 60_000) => {
 
 async function proxyCheck(ip) {
     const key = process.env.PROXYCHECK_API_KEY;
+    if (!key) return {bad: false, ok: false, country: null}; // not configured: check skipped (warned at startup)
     try {
         const r = await fetch(`https://proxycheck.io/v2/${encodeURIComponent(ip)}?key=${key}&vpn=3&risk=1&asn=1`, {signal: AbortSignal.timeout(6000)});
         const j = await r.json();
@@ -58,6 +54,7 @@ async function proxyCheck(ip) {
 }
 
 async function captchaOk(token, ip) {
+    if (!CAPTCHA()) return true; // not configured: check skipped (warned at startup)
     if (!token) return false;
     const r = await fetch('https://www.google.com/recaptcha/api/siteverify', {
         method: 'POST',
@@ -90,16 +87,20 @@ export function verifyRoutes(r, ctx) {
         if (!ctx.has(member, 'unverified') && (ctx.has(member, 'member') || ctx.isOwnerUser(member.id)))
             return res.type('html').send(page('Already verified', '<p class="ok">✅ You\'re already verified. Enjoy the server!</p><a class="btn discord" href="https://discord.com/channels/' + ctx.guild.id + '">Open Discord</a>'));
         if (!cookies(req).fm_d) setCookie(res, 'fm_d', crypto.randomBytes(16).toString('hex'), 60 * 60 * 24 * 400);
+        const box = CAPTCHA() ? `
+      <div class="g-recaptcha" data-sitekey="${esc(process.env.RECAPTCHA_SITE_KEY)}" data-callback="onCaptcha" data-expired-callback="onExpired" data-theme="dark"></div>
+      <button class="btn" id="go" disabled onclick="go()">Verify</button><p id="msg"></p>` : `
+      <button class="btn" id="go" onclick="go()">Verify</button><p id="msg"></p>`;
         res.type('html').send(page('Verify your account', `
       <div class="user"><img src="${esc(s.avatar)}" alt=""><b>${esc(s.name)}</b></div>
-      <div id="box"><p>Tick the box below to prove you're human. Turn off any VPN or proxy first.</p>
-      <div class="g-recaptcha" data-sitekey="${esc(process.env.RECAPTCHA_SITE_KEY)}" data-callback="onCaptcha" data-expired-callback="onExpired" data-theme="dark"></div>
-      <button class="btn" id="go" disabled onclick="go()">Verify</button><p id="msg"></p>
+      <div id="box"><p>${CAPTCHA() ? "Tick the box below to prove you're human. Turn off any VPN or proxy first." : "Press the button below to prove you're human. Turn off any VPN or proxy first."}</p>
+      ${box}
       <small>We check your connection to stop alt accounts. Your IP address is never stored, only a one-way code made from it.</small></div>
-      <script>${FP_SCRIPT}</script>`, {extraHead: '<script src="https://www.google.com/recaptcha/api.js" async defer></script>'}));
+      <script>${FP_SCRIPT}</script>`, {extraHead: CAPTCHA() ? '<script src="https://www.google.com/recaptcha/api.js" async defer></script>' : ''}));
     });
 
     r.get('/verify/callback', async (req, res) => {
+        if (!process.env.DISCORD_CLIENT_ID || !process.env.DISCORD_CLIENT_SECRET) return res.status(503).type('html').send(page('Login unavailable', '<p>Discord login is not configured on this server.</p>')); // OAuth off (warned at startup)
         const st = unsign(cookies(req).fm_state);
         if (req.query.error === 'interaction_required' || req.query.error === 'consent_required') {
             // prompt=none failed (first visit): ask normally
