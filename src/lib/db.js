@@ -1,19 +1,22 @@
-import pg from 'pg';
+import pg from "pg";
 
 export const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
 export const q = (text, params) => db.query(text, params);
 
 // Simple settings store (JSON values)
 export async function getSetting(key, fallback = null) {
-  const r = await q('SELECT value FROM settings WHERE key = $1', [key]);
-  return r.rows[0] ? r.rows[0].value : fallback;
+    const r = await q("SELECT value FROM settings WHERE key = $1", [key]);
+    return r.rows[0] ? r.rows[0].value : fallback;
 }
 export async function setSetting(key, value) {
-  await q('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, JSON.stringify(value)]);
+    await q(
+        "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+        [key, JSON.stringify(value)],
+    );
 }
 
 export async function migrate() {
-  await q(`
+    await q(`
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
     CREATE TABLE IF NOT EXISTS quarantines (
       user_id TEXT PRIMARY KEY,

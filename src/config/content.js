@@ -1,5 +1,5 @@
 // Text content used by the bot.
-import { COMMUNITY_NAME, INVITE_URL, SERVER_LINK } from './brand.js';
+import { COMMUNITY_NAME, INVITE_URL, SERVER_LINK } from "./brand.js";
 
 export { INVITE_URL as INVITE, SERVER_LINK };
 
