@@ -16,4 +16,4 @@ tier tests, levels, welcome cards, giveaways, applications, music, competitive, 
 `data/channels.json` maps the bot's channel names to your server's channel IDs. `SPEC.md` lists every feature.
 Never share your `.env` file.
 
-This project is built upon the bot _First Mate_
+This project is built upon the bot _First Mate_ (made by Tom @spyrolized)
