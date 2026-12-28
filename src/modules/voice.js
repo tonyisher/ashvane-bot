@@ -9,6 +9,7 @@ import {
     TextInputBuilder,
     TextInputStyle,
     UserSelectMenuBuilder,
+    MessageFlags,
 } from "discord.js";
 import { COLORS } from "../lib/context.js";
 import { q } from "../lib/db.js";
@@ -122,12 +123,12 @@ function panel(ctx) {
 async function myVc(i, ctx, { allowNonOwner = false } = {}) {
     const ch = i.member.voice?.channel;
     if (!ch || !owners.has(ch.id)) {
-        await i.reply({ content: "Join your **Join to Create** channel first.", ephemeral: true });
+        await i.reply({ content: "Join your **Join to Create** channel first.", flags: MessageFlags.Ephemeral });
         return null;
     }
     const isOwner = owners.get(ch.id) === i.user.id;
     if (!isOwner && !allowNonOwner && ctx.staffLevel(i.member) < 2 && !ctx.isBypassed(i.member)) {
-        await i.reply({ content: `Only the owner (<@${owners.get(ch.id)}>) can do that.`, ephemeral: true });
+        await i.reply({ content: `Only the owner (<@${owners.get(ch.id)}>) can do that.`, flags: MessageFlags.Ephemeral });
         return null;
     }
     return ch;
@@ -135,11 +136,11 @@ async function myVc(i, ctx, { allowNonOwner = false } = {}) {
 const publicRoles = (ctx) => [ctx.guild.id, ctx.role("member")].filter(Boolean);
 const ok = (i, text) =>
     i.replied || i.deferred
-        ? i.followUp({ content: text, ephemeral: true })
-        : i.reply({ content: text, ephemeral: true });
+        ? i.followUp({ content: text, flags: MessageFlags.Ephemeral })
+        : i.reply({ content: text, flags: MessageFlags.Ephemeral });
 const userPick = (id, ph) => ({
     content: ph,
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
     components: [
         new ActionRowBuilder().addComponents(
             new UserSelectMenuBuilder().setCustomId(`vcsel:${id}`).setPlaceholder(ph).setMaxValues(1),

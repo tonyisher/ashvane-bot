@@ -1,5 +1,5 @@
 // Giveaways: /giveaway start|end|reroll|list. Enter with a button; optional level / role requirement; boosters get 2 entries.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, MessageFlags } from "discord.js";
 import { COMMUNITY_NAME } from "../config/brand.js";
 import { COLORS } from "../lib/context.js";
 import { q } from "../lib/db.js";
@@ -141,25 +141,25 @@ const canHost = (ctx, m) => ctx.staffLevel(m) >= 2 || ctx.isBypassed(m) || ctx.h
 const buttons = {
     async gw(i, ctx, action, id) {
         const g = (await q("SELECT * FROM giveaways WHERE id=$1", [Number(id)])).rows[0];
-        if (!g) return i.reply({ content: "This giveaway no longer exists.", ephemeral: true });
-        if (g.ended) return i.reply({ content: "This giveaway has ended.", ephemeral: true });
+        if (!g) return i.reply({ content: "This giveaway no longer exists.", flags: MessageFlags.Ephemeral });
+        if (g.ended) return i.reply({ content: "This giveaway has ended.", flags: MessageFlags.Ephemeral });
         if (action === "leave") {
             const r = await q("DELETE FROM giveaway_entries WHERE giveaway_id=$1 AND user_id=$2", [g.id, i.user.id]);
             await i.reply({
                 content: r.rowCount ? "👋 You left the giveaway." : "You weren't entered.",
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
             return refresh(ctx, g);
         }
         if (g.role_id && !i.member.roles.cache.has(g.role_id))
-            return i.reply({ content: `❌ You need the <@&${g.role_id}> role to enter.`, ephemeral: true });
+            return i.reply({ content: `❌ You need the <@&${g.role_id}> role to enter.`, flags: MessageFlags.Ephemeral });
         if (g.min_level) {
             const xp = (await q("SELECT xp FROM levels WHERE user_id=$1", [i.user.id])).rows[0]?.xp || 0;
             const lvl = levelFromXp(xp).level;
             if (lvl < g.min_level)
                 return i.reply({
                     content: `❌ You need level **${g.min_level}** to enter (you're level ${lvl}). Keep chatting!`,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
         }
         const r = await q("INSERT INTO giveaway_entries VALUES ($1,$2) ON CONFLICT DO NOTHING", [g.id, i.user.id]);
@@ -167,7 +167,7 @@ const buttons = {
             content: r.rowCount
                 ? `🎉 You're in! Good luck${i.member.premiumSince ? " (2 entries as a booster 💎)" : ""}.`
                 : "You're already entered. Press **Leave** to leave.",
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
         });
         return refresh(ctx, g);
     },
@@ -224,12 +224,12 @@ const commands = [
             .addSubcommand((s) => s.setName("list").setDescription("Show running giveaways")),
         async run(i, ctx) {
             if (!canHost(ctx, i.member))
-                return i.reply({ content: "Only Moderators and above can run giveaways.", ephemeral: true });
+                return i.reply({ content: "Only Moderators and above can run giveaways.", flags: MessageFlags.Ephemeral });
             const sub = i.options.getSubcommand();
             if (sub === "list") {
                 const rows = (await q("SELECT * FROM giveaways WHERE NOT ended ORDER BY ends_at")).rows;
                 return i.reply({
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                     embeds: [
                         ctx
                             .embed(COLORS.purple)
@@ -250,10 +250,10 @@ const commands = [
                 if (ms < 60e3 || ms > 60 * 86400e3)
                     return i.reply({
                         content: "❌ Duration must be between 1 minute and 60 days, e.g. `1d 12h`.",
-                        ephemeral: true,
+                        flags: MessageFlags.Ephemeral,
                     });
                 const ch = i.options.getChannel("channel") || ctx.channel("giveaways");
-                if (!ch?.isTextBased?.()) return i.reply({ content: "❌ No giveaway channel found.", ephemeral: true });
+                if (!ch?.isTextBased?.()) return i.reply({ content: "❌ No giveaway channel found.", flags: MessageFlags.Ephemeral });
                 const g = (
                     await q(
                         "INSERT INTO giveaways (channel_id, host_id, prize, winners, ends_at, min_level, role_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
@@ -275,19 +275,19 @@ const commands = [
                     allowedMentions: { roles: ping ? [ctx.role("pgiveaway")] : [] },
                 });
                 await q("UPDATE giveaways SET message_id=$2 WHERE id=$1", [g.id, msg.id]);
-                return i.reply({ content: `✅ Giveaway **#${g.id}** started in ${ch}.`, ephemeral: true });
+                return i.reply({ content: `✅ Giveaway **#${g.id}** started in ${ch}.`, flags: MessageFlags.Ephemeral });
             }
             const g = (await q("SELECT * FROM giveaways WHERE id=$1", [i.options.getInteger("id")])).rows[0];
-            if (!g) return i.reply({ content: "❌ No giveaway with that number.", ephemeral: true });
+            if (!g) return i.reply({ content: "❌ No giveaway with that number.", flags: MessageFlags.Ephemeral });
             if (sub === "end") {
-                if (g.ended) return i.reply({ content: "That giveaway already ended.", ephemeral: true });
-                await i.deferReply({ ephemeral: true });
+                if (g.ended) return i.reply({ content: "That giveaway already ended.", flags: MessageFlags.Ephemeral });
+                await i.deferReply({ flags: MessageFlags.Ephemeral });
                 await end(ctx, g);
                 return i.editReply("✅ Ended.");
             }
             if (sub === "reroll") {
-                if (!g.ended) return i.reply({ content: "End the giveaway first.", ephemeral: true });
-                await i.deferReply({ ephemeral: true });
+                if (!g.ended) return i.reply({ content: "End the giveaway first.", flags: MessageFlags.Ephemeral });
+                await i.deferReply({ flags: MessageFlags.Ephemeral });
                 const fresh = await draw(ctx, g, i.options.getInteger("count") || 1, g.winner_ids);
                 if (!fresh.length) return i.editReply("Nobody else is left to pick.");
                 await q("UPDATE giveaways SET winner_ids = winner_ids || $2 WHERE id=$1", [g.id, fresh]);

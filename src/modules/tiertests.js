@@ -10,6 +10,7 @@ import {
     StringSelectMenuBuilder,
     TextInputBuilder,
     TextInputStyle,
+    MessageFlags,
 } from "discord.js";
 import { COMMUNITY_NAME } from "../config/brand.js";
 import { GAME_MODES } from "../config/roles.js";
@@ -185,7 +186,7 @@ export async function resultImage({ playerIgn, testerIgn, playerScore, testerSco
 async function ticketOr(i) {
     const t = await getByChannel(i.channelId);
     if (!t || t.type !== "tiertest") {
-        await i.reply({ content: "Use this inside a tier test ticket.", ephemeral: true });
+        await i.reply({ content: "Use this inside a tier test ticket.", flags: MessageFlags.Ephemeral });
         return null;
     }
     return t;
@@ -198,9 +199,9 @@ const buttons = {
             const t = await ticketOr(i);
             if (!t) return;
             if (!canHandle(ctx, i.member, t))
-                return i.reply({ content: "Only tier testers can give results.", ephemeral: true });
+                return i.reply({ content: "Only tier testers can give results.", flags: MessageFlags.Ephemeral });
             return i.reply({
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
                 content: `🏆 Which tier did <@${t.opener_id}> earn in **${t.mode}**?`,
                 components: [
                     new ActionRowBuilder().addComponents(
@@ -216,8 +217,8 @@ const buttons = {
             const t = await ticketOr(i);
             if (!t) return;
             if (!canHandle(ctx, i.member, t))
-                return i.reply({ content: "Only staff can close this.", ephemeral: true });
-            await i.reply({ content: "🔒 Closing…", ephemeral: true });
+                return i.reply({ content: "Only staff can close this.", flags: MessageFlags.Ephemeral });
+            await i.reply({ content: "🔒 Closing…", flags: MessageFlags.Ephemeral });
             return closeTicket(ctx, t, i.user, "Tier test finished");
         }
     },
@@ -261,14 +262,14 @@ const modals = {
         const t = await ticketOr(i);
         if (!t) return;
         const tierIdx = pending.get(i.user.id);
-        if (tierIdx === undefined) return i.reply({ content: "Please press **Give Result** again.", ephemeral: true });
+        if (tierIdx === undefined) return i.reply({ content: "Please press **Give Result** again.", flags: MessageFlags.Ephemeral });
         const tier = TIER_LADDER[tierIdx];
         const get = (k) => i.fields.getTextInputValue(k).trim();
         const sc = get("score").match(/(\d+)\s*[-:]\s*(\d+)/);
         const ratings = (get("ratings").match(/\d+/g) || []).map(Number);
-        if (!sc) return i.reply({ content: "❌ Score must look like `3-2` (player first).", ephemeral: true });
+        if (!sc) return i.reply({ content: "❌ Score must look like `3-2` (player first).", flags: MessageFlags.Ephemeral });
         if (ratings.length !== 5 || ratings.some((n) => n < 1 || n > 10))
-            return i.reply({ content: "❌ Give exactly 5 ratings from 1 to 10, like `8 7 9 6 8`.", ephemeral: true });
+            return i.reply({ content: "❌ Give exactly 5 ratings from 1 to 10, like `8 7 9 6 8`.", flags: MessageFlags.Ephemeral });
         await i.deferReply();
         pending.delete(i.user.id);
         const data = {

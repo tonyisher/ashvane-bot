@@ -2,7 +2,7 @@
 //  • /1v1: ping the 1v1 role, max 5 a day and 1 hour apart (raw @1v1 pings over the limit are deleted)
 //  • Right-click a message → Apps → Hall of Fame / Hall of Shame (Moderator+)
 //  • Changelog: posts data/changelog.json once per new version
-import { ApplicationCommandType, AttachmentBuilder, ContextMenuCommandBuilder, SlashCommandBuilder } from "discord.js";
+import { ApplicationCommandType, AttachmentBuilder, ContextMenuCommandBuilder, SlashCommandBuilder, MessageFlags } from "discord.js";
 import fs from "node:fs";
 import { COLORS } from "../lib/context.js";
 import { getSetting, q, setSetting } from "../lib/db.js";
@@ -68,14 +68,14 @@ async function onMessage(msg, ctx) {
 
 async function hall(i, ctx, which) {
     if (ctx.staffLevel(i.member) < 2 && !ctx.isBypassed(i.member))
-        return i.reply({ content: "Moderators and above only.", ephemeral: true });
+        return i.reply({ content: "Moderators and above only.", flags: MessageFlags.Ephemeral });
     const key = which === "fame" ? "halloffame" : "hallofshame";
     const ch = ctx.channel(key);
-    if (!ch) return i.reply({ content: "That hall channel is missing.", ephemeral: true });
+    if (!ch) return i.reply({ content: "That hall channel is missing.", flags: MessageFlags.Ephemeral });
     const m = i.targetMessage;
     if ((await q("SELECT 1 FROM hall_posts WHERE message_id=$1 AND hall=$2", [m.id, which])).rowCount)
-        return i.reply({ content: "That message is already in there.", ephemeral: true });
-    await i.deferReply({ ephemeral: true });
+        return i.reply({ content: "That message is already in there.", flags: MessageFlags.Ephemeral });
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
     const images = [...m.attachments.values()].filter((a) => /^image\//.test(a.contentType || "")).slice(0, 4);
     const files = [];
     for (const [n, a] of images.entries()) {
@@ -168,13 +168,13 @@ const commands = [
         async run(i, ctx) {
             const role = ctx.role("p1v1");
             const ch = ctx.channel("request1v1");
-            if (!role || !ch) return i.reply({ content: "The 1v1 role or channel is missing.", ephemeral: true });
+            if (!role || !ch) return i.reply({ content: "The 1v1 role or channel is missing.", flags: MessageFlags.Ephemeral });
             const staff = ctx.isStaff(i.member);
             const until = staff ? null : await pingBlockedUntil(i.user.id);
             if (until)
                 return i.reply({
                     content: `⏳ You can ping 1v1 again <t:${Math.floor(until / 1000)}:R>. Max ${PING_MAX} a day, 1 hour apart.`,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
             await q("INSERT INTO role_pings (user_id, role_key) VALUES ($1,'p1v1')", [i.user.id]);
             const mode = i.options.getString("mode");
@@ -201,7 +201,7 @@ const commands = [
             });
             return i.reply({
                 content: `✅ Pinged in ${ch}.${staff ? "" : ` You have **${await left(i.user.id)}** pings left today.`}`,
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
         },
     },

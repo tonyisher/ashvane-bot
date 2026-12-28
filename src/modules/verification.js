@@ -1,5 +1,5 @@
 // Verification: new members get Unverified; the website (src/web/verify.js) swaps it for Member.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, MessageFlags } from "discord.js";
 import crypto from "node:crypto";
 import { SERVER_LINK } from "../config/content.js";
 import { DASHBOARD_URL } from "../config/env.js";
@@ -160,7 +160,7 @@ const buttons = {
     async vf(i, ctx) {
         const m = i.member;
         if (!ctx.has(m, "unverified") && (ctx.has(m, "member") || ctx.isOwnerUser(m.id)))
-            return i.reply({ content: "✅ You're already verified!", ephemeral: true });
+            return i.reply({ content: "✅ You're already verified!", flags: MessageFlags.Ephemeral });
         // one live link per person: old unused links stop working
         await q("DELETE FROM verify_links WHERE user_id=$1 AND used_at IS NULL", [m.id]);
         const token = crypto.randomBytes(24).toString("base64url");
@@ -169,7 +169,7 @@ const buttons = {
             [token, m.id],
         );
         return i.reply({
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
             embeds: [
                 ctx
                     .embed(COLORS.brand)
@@ -191,7 +191,7 @@ const buttons = {
     },
     async va(i, ctx, action, userId) {
         if (ctx.staffLevel(i.member) < 2 && !ctx.isBypassed(i.member))
-            return i.reply({ content: "Moderators and above only.", ephemeral: true });
+            return i.reply({ content: "Moderators and above only.", flags: MessageFlags.Ephemeral });
         const member = await ctx.guild.members.fetch(userId).catch(() => null);
         if (!member) return i.update({ components: [], content: "⚠️ They are no longer in the server." });
         if (action === "approve") {
@@ -228,13 +228,13 @@ const commands = [
             .addUserOption((o) => o.setName("member").setDescription("Member").setRequired(true)),
         async run(i, ctx) {
             if (ctx.staffLevel(i.member) < 3 && !ctx.isBypassed(i.member))
-                return i.reply({ content: "Admins and above only.", ephemeral: true });
+                return i.reply({ content: "Admins and above only.", flags: MessageFlags.Ephemeral });
             const m = await ctx.guild.members.fetch(i.options.getUser("member").id).catch(() => null);
-            if (!m) return i.reply({ content: "Member not found.", ephemeral: true });
+            if (!m) return i.reply({ content: "Member not found.", flags: MessageFlags.Ephemeral });
             if (ctx.isOwnerUser(m.id))
-                return i.reply({ content: "The server owner can't be unverified.", ephemeral: true });
+                return i.reply({ content: "The server owner can't be unverified.", flags: MessageFlags.Ephemeral });
             await setUnverified(ctx, m, `Unverified by ${i.user.username}`);
-            return i.reply({ content: `🔁 ${m} must verify again. Their other roles were kept.`, ephemeral: true });
+            return i.reply({ content: `🔁 ${m} must verify again. Their other roles were kept.`, flags: MessageFlags.Ephemeral });
         },
     },
     {
@@ -243,10 +243,10 @@ const commands = [
             .setDescription("Owner only: make every member (except the owner) verify again"),
         async run(i, ctx) {
             if (!ctx.canGrantAdmin(i.member))
-                return i.reply({ content: "Owner, Co-Owner or Manager only.", ephemeral: true });
+                return i.reply({ content: "Owner, Co-Owner or Manager only.", flags: MessageFlags.Ephemeral });
             await i.reply({
                 content: "⏳ Switching everyone to Unverified… this can take a few minutes.",
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
             const all = await ctx.guild.members.fetch();
             let n = 0;
@@ -272,7 +272,7 @@ const commands = [
             });
             return i.followUp({
                 content: `✅ ${n} members switched to Unverified and the announcement was posted.`,
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
         },
     },

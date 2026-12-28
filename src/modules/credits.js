@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, MessageFlags } from "discord.js";
 import { BOT_NAME } from "../config/brand.js";
 import { COLORS } from "../lib/context.js";
 
@@ -25,7 +25,7 @@ export default {
                         .setEmoji("👤")
                         .setURL(`https://discord.com/users/${id}`),
                 );
-                return i.reply({ embeds: [e], components: [row], ephemeral: true });
+                return i.reply({ embeds: [e], components: [row], flags: MessageFlags.Ephemeral });
             },
         },
     ],

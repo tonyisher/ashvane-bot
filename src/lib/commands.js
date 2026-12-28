@@ -2,6 +2,7 @@
 // and routes interactions. Modules export:
 //   commands: [{ data: SlashCommandBuilder, run(interaction, ctx) }]
 //   buttons/selects/modals: { prefix: handler(interaction, ctx, ...args) }  — customId "prefix:arg1:arg2"
+import { MessageFlags } from "discord.js";
 import { ctx } from "./context.js";
 import { log } from "./logger.js";
 
@@ -35,7 +36,7 @@ async function safe(i, fn) {
         await fn();
     } catch (e) {
         log.error(`interaction ${i.customId || i.commandName}`, e);
-        const msg = { content: "❌ Something went wrong. Staff have been notified.", ephemeral: true };
+        const msg = { content: "❌ Something went wrong. Staff have been notified.", flags: MessageFlags.Ephemeral };
         if (i.deferred || i.replied) await i.followUp(msg).catch(() => {});
         else await i.reply(msg).catch(() => {});
     }

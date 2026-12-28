@@ -9,6 +9,7 @@ import {
     StringSelectMenuBuilder,
     TextInputBuilder,
     TextInputStyle,
+    MessageFlags,
 } from "discord.js";
 import { COMMUNITY_NAME } from "../config/brand.js";
 import { COLORS } from "../lib/context.js";
@@ -186,7 +187,7 @@ const selects = {
     async ap(i, ctx) {
         const type = i.values[0];
         const no = await canApply(i, type);
-        if (no) return i.reply({ content: no, ephemeral: true });
+        if (no) return i.reply({ content: no, flags: MessageFlags.Ephemeral });
         drafts.set(i.user.id, { type, answers: [], at: Date.now() });
         return i.showModal(pageModal(type, 0));
     },
@@ -196,14 +197,14 @@ const buttons = {
         if (action === "next") {
             const d = drafts.get(i.user.id);
             if (!d)
-                return i.reply({ content: "Your draft expired. Please start again from the panel.", ephemeral: true });
+                return i.reply({ content: "Your draft expired. Please start again from the panel.", flags: MessageFlags.Ephemeral });
             return i.showModal(pageModal(d.type, Number(id)));
         }
         if (!canReview(ctx, i.member))
-            return i.reply({ content: "Only Admins and above can review applications.", ephemeral: true });
+            return i.reply({ content: "Only Admins and above can review applications.", flags: MessageFlags.Ephemeral });
         const a = (await q("SELECT * FROM applications WHERE id=$1", [Number(id)])).rows[0];
         if (!a || a.status !== "pending")
-            return i.reply({ content: "This application was already reviewed.", ephemeral: true });
+            return i.reply({ content: "This application was already reviewed.", flags: MessageFlags.Ephemeral });
         return i.showModal(
             new ModalBuilder()
                 .setCustomId(`apr:${action}:${a.id}`)
@@ -238,7 +239,7 @@ const modals = {
         const pages = Math.ceil(f.qs.length / PAGE);
         if (page + 1 < pages) {
             return i.reply({
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
                 content: `✅ Page ${page + 1} of ${pages} saved. Press continue for the next questions.`,
                 components: [
                     new ActionRowBuilder().addComponents(
@@ -250,12 +251,12 @@ const modals = {
                 ],
             });
         }
-        await i.deferReply({ ephemeral: true });
+        await i.deferReply({ flags: MessageFlags.Ephemeral });
         return i.editReply(await submit(i, ctx, d));
     },
     async apr(i, ctx, action, id) {
         if (!canReview(ctx, i.member))
-            return i.reply({ content: "Only Admins and above can review applications.", ephemeral: true });
+            return i.reply({ content: "Only Admins and above can review applications.", flags: MessageFlags.Ephemeral });
         const reason = i.fields.getTextInputValue("reason").trim() || null;
         const a = (
             await q(
@@ -263,7 +264,7 @@ const modals = {
                 [Number(id), action === "accept" ? "accepted" : "denied", i.user.id, reason],
             )
         ).rows[0];
-        if (!a) return i.reply({ content: "This application was already reviewed.", ephemeral: true });
+        if (!a) return i.reply({ content: "This application was already reviewed.", flags: MessageFlags.Ephemeral });
         const user = await ctx.client.users.fetch(a.user_id).catch(() => null);
         await i.update(reviewView(ctx, a, user));
         const f = FORMS[a.type];
@@ -278,7 +279,7 @@ const modals = {
         if (!sent)
             await i.followUp({
                 content: `⚠️ Couldn't DM <@${a.user_id}> (DMs closed). Let them know yourself.`,
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
         await ctx.send("log:mod", {
             embeds: [
@@ -296,11 +297,11 @@ const commands = [
     {
         data: new SlashCommandBuilder().setName("applications").setDescription("Admin: list pending applications"),
         async run(i, ctx) {
-            if (!canReview(ctx, i.member)) return i.reply({ content: "Admins and above only.", ephemeral: true });
+            if (!canReview(ctx, i.member)) return i.reply({ content: "Admins and above only.", flags: MessageFlags.Ephemeral });
             const rows = (await q("SELECT * FROM applications WHERE status='pending' ORDER BY created_at")).rows;
             const ch = ctx.channels.staffchat;
             return i.reply({
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
                 embeds: [
                     ctx
                         .embed(COLORS.purple)

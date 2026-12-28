@@ -1,6 +1,6 @@
 // Levels 1–15 from chatting. 15–25 XP per message (once a minute), Tag User earns 1.5×.
 // Level 5 / 10 / 15 roles; Level 15 unlocks self-promotion.
-import { AttachmentBuilder, SlashCommandBuilder } from "discord.js";
+import { AttachmentBuilder, SlashCommandBuilder, MessageFlags } from "discord.js";
 import { BRAND, brandGradient, circleImage, createCanvas, fitText, img, rr } from "../lib/canvas.js";
 import { COLORS } from "../lib/context.js";
 import { q } from "../lib/db.js";
@@ -201,7 +201,7 @@ const commands = [
             ),
         async run(i, ctx) {
             if (ctx.staffLevel(i.member) < 3 && !ctx.isBypassed(i.member))
-                return i.reply({ content: "Admins and above only.", ephemeral: true });
+                return i.reply({ content: "Admins and above only.", flags: MessageFlags.Ephemeral });
             const u = i.options.getUser("member");
             const lvl = i.options.getInteger("level");
             let xp = 0;
@@ -217,7 +217,7 @@ const commands = [
                     if (lvl < Number(l) && ctx.role(key) && m.roles.cache.has(ctx.role(key)))
                         await m.roles.remove(ctx.role(key)).catch(() => {});
             }
-            return i.reply({ content: `✅ ${u} is now level ${lvl}.`, ephemeral: true });
+            return i.reply({ content: `✅ ${u} is now level ${lvl}.`, flags: MessageFlags.Ephemeral });
         },
     },
 ];

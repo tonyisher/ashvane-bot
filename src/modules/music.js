@@ -1,6 +1,6 @@
 // Music through the bot's own Lavalink (127.0.0.1:2334). YouTube links or search, playlists, queue, loop, shuffle, volume.
 // Now-playing message has buttons. Leaves after 3 minutes alone or idle.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, MessageFlags } from "discord.js";
 import { Connectors, Shoukaku } from "shoukaku";
 import { COLORS } from "../lib/context.js";
 import { log } from "../lib/logger.js";
@@ -205,7 +205,7 @@ async function doAction(i, ctx, action, arg) {
 const buttons = {
     async mu(i, ctx, action) {
         const r = await doAction(i, ctx, action);
-        return i.reply({ content: r, ephemeral: true });
+        return i.reply({ content: r, flags: MessageFlags.Ephemeral });
     },
 };
 
@@ -292,7 +292,7 @@ const commands = [
         ),
         async run(i, ctx) {
             const { st, error } = needSame(i);
-            if (error) return i.reply({ content: error, ephemeral: true });
+            if (error) return i.reply({ content: error, flags: MessageFlags.Ephemeral });
             st.volume = i.options.getInteger("percent");
             await st.player.setGlobalVolume(st.volume);
             await updateNp(ctx, st);
@@ -303,7 +303,7 @@ const commands = [
         data: cmd("queue", "Show the music queue"),
         async run(i, ctx) {
             const st = states.get(i.guildId);
-            if (!st?.current) return i.reply({ content: "Nothing is playing.", ephemeral: true });
+            if (!st?.current) return i.reply({ content: "Nothing is playing.", flags: MessageFlags.Ephemeral });
             const lines = st.queue
                 .slice(0, 15)
                 .map((t, n) => `**${n + 1}.** ${title(t)} · ${fmt(t.info.length)} · <@${t.requester}>`);
@@ -328,12 +328,12 @@ const commands = [
         ),
         async run(i, ctx) {
             const { st, error } = needSame(i);
-            if (error) return i.reply({ content: error, ephemeral: true });
+            if (error) return i.reply({ content: error, flags: MessageFlags.Ephemeral });
             const n = i.options.getInteger("position") - 1;
             const t = st.queue[n];
-            if (!t) return i.reply({ content: "No song at that position.", ephemeral: true });
+            if (!t) return i.reply({ content: "No song at that position.", flags: MessageFlags.Ephemeral });
             if (t.requester !== i.user.id && !isDj(ctx, i.member))
-                return i.reply({ content: "You can only remove your own songs.", ephemeral: true });
+                return i.reply({ content: "You can only remove your own songs.", flags: MessageFlags.Ephemeral });
             st.queue.splice(n, 1);
             await updateNp(ctx, st);
             return i.reply(`🗑️ Removed **${t.info.title}**.`);
@@ -343,7 +343,7 @@ const commands = [
         data: cmd("nowplaying", "Show the current song"),
         async run(i, ctx) {
             const st = states.get(i.guildId);
-            if (!st?.current) return i.reply({ content: "Nothing is playing.", ephemeral: true });
+            if (!st?.current) return i.reply({ content: "Nothing is playing.", flags: MessageFlags.Ephemeral });
             return i.reply({ embeds: [npEmbed(ctx, st)], allowedMentions: { parse: [] } });
         },
     },

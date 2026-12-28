@@ -2,7 +2,7 @@
 // /challenge @player mode [first_to]  → Accept/Decline in #comp-challenges (expires in 30 min)
 // /result match score                 → opponent confirms or disputes; disputes go to staff
 // /comp profile | leaderboard | history | void | resolve | setelo
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, MessageFlags } from "discord.js";
 import { GAME_MODES } from "../config/roles.js";
 import { COLORS } from "../lib/context.js";
 import { q } from "../lib/db.js";
@@ -138,12 +138,12 @@ async function expire(ctx) {
 const buttons = {
     async cp(i, ctx, action, id) {
         const m = await getMatch(id);
-        if (!m) return i.reply({ content: "Match not found.", ephemeral: true });
+        if (!m) return i.reply({ content: "Match not found.", flags: MessageFlags.Ephemeral });
         if (action === "accept" || action === "decline") {
             if (i.user.id !== m.opponent_id)
-                return i.reply({ content: "Only the challenged player can answer this.", ephemeral: true });
+                return i.reply({ content: "Only the challenged player can answer this.", flags: MessageFlags.Ephemeral });
             if (m.status !== "pending")
-                return i.reply({ content: `This challenge is already ${m.status}.`, ephemeral: true });
+                return i.reply({ content: `This challenge is already ${m.status}.`, flags: MessageFlags.Ephemeral });
             const status = action === "accept" ? "accepted" : "declined";
             await q("UPDATE comp_matches SET status=$2 WHERE id=$1", [m.id, status]);
             return i.update({
@@ -167,9 +167,9 @@ const buttons = {
             if (i.user.id !== other)
                 return i.reply({
                     content: "Only the other player can confirm or dispute this result.",
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
-            if (m.status !== "reported") return i.reply({ content: `This match is ${m.status}.`, ephemeral: true });
+            if (m.status !== "reported") return i.reply({ content: `This match is ${m.status}.`, flags: MessageFlags.Ephemeral });
             if (action === "confirm") {
                 await i.deferUpdate();
                 return applyResult(ctx, m);
@@ -224,9 +224,9 @@ const commands = [
             const mode = i.options.getString("mode");
             const ft = i.options.getInteger("first_to") || 3;
             if (opp.bot || opp.id === i.user.id)
-                return i.reply({ content: "Pick another (real) player.", ephemeral: true });
+                return i.reply({ content: "Pick another (real) player.", flags: MessageFlags.Ephemeral });
             const oppMember = await ctx.guild.members.fetch(opp.id).catch(() => null);
-            if (!oppMember) return i.reply({ content: "That player isn't in the server.", ephemeral: true });
+            if (!oppMember) return i.reply({ content: "That player isn't in the server.", flags: MessageFlags.Ephemeral });
             const open = (
                 await q(
                     "SELECT id FROM comp_matches WHERE status IN ('pending','accepted','reported') AND ((challenger_id=$1 AND opponent_id=$2) OR (challenger_id=$2 AND opponent_id=$1))",
@@ -234,9 +234,9 @@ const commands = [
                 )
             ).rows[0];
             if (open)
-                return i.reply({ content: `You already have an open match with them (#${open.id}).`, ephemeral: true });
+                return i.reply({ content: `You already have an open match with them (#${open.id}).`, flags: MessageFlags.Ephemeral });
             const ch = ctx.channel("compchallenges");
-            if (!ch) return i.reply({ content: "The comp-challenges channel is missing.", ephemeral: true });
+            if (!ch) return i.reply({ content: "The comp-challenges channel is missing.", flags: MessageFlags.Ephemeral });
             const m = (
                 await q(
                     "INSERT INTO comp_matches (mode, first_to, challenger_id, opponent_id) VALUES ($1,$2,$3,$4) RETURNING *",
@@ -270,7 +270,7 @@ const commands = [
                 ],
             });
             await q("UPDATE comp_matches SET message_id=$2 WHERE id=$1", [m.id, msg.id]);
-            return i.reply({ content: `✅ Challenge sent in ${ch}.`, ephemeral: true });
+            return i.reply({ content: `✅ Challenge sent in ${ch}.`, flags: MessageFlags.Ephemeral });
         },
     },
     {
@@ -288,24 +288,24 @@ const commands = [
         async run(i, ctx) {
             const m = await getMatch(i.options.getInteger("match"));
             if (!m || ![m.challenger_id, m.opponent_id].includes(i.user.id))
-                return i.reply({ content: "That isn't one of your matches.", ephemeral: true });
+                return i.reply({ content: "That isn't one of your matches.", flags: MessageFlags.Ephemeral });
             if (m.status !== "accepted")
                 return i.reply({
                     content: `Match #${m.id} is ${m.status}; you can only report accepted matches.`,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
             const s = i.options.getString("score").match(/^(\d+)\s*[-:]\s*(\d+)$/);
             if (!s || s[1] === s[2])
                 return i.reply({
                     content: "Score must look like `3-1`, your score first, and can't be a draw.",
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
             const mine = Number(s[1]);
             const theirs = Number(s[2]);
             if (Math.max(mine, theirs) !== m.first_to)
                 return i.reply({
                     content: `This match was first to ${m.first_to}, so the winner needs exactly ${m.first_to}.`,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
             const other = i.user.id === m.challenger_id ? m.opponent_id : m.challenger_id;
             const winner = mine > theirs ? i.user.id : other;
@@ -344,7 +344,7 @@ const commands = [
                 ],
             });
             if (msg) await q("UPDATE comp_matches SET message_id=$2 WHERE id=$1", [m.id, msg.id]);
-            return i.reply({ content: `✅ Reported. <@${other}> needs to confirm it.`, ephemeral: true });
+            return i.reply({ content: `✅ Reported. <@${other}> needs to confirm it.`, flags: MessageFlags.Ephemeral });
         },
     },
     {
@@ -456,7 +456,7 @@ const commands = [
                     ],
                 });
             }
-            if (!canStaff(ctx, i.member)) return i.reply({ content: "Moderators and above only.", ephemeral: true });
+            if (!canStaff(ctx, i.member)) return i.reply({ content: "Moderators and above only.", flags: MessageFlags.Ephemeral });
             if (sub === "setelo") {
                 const u = i.options.getUser("player");
                 const md = i.options.getString("mode");
@@ -469,27 +469,27 @@ const commands = [
                     embeds: [ctx.embed(COLORS.blue).setDescription(`🏁 ${i.user} set ${u}'s ${md} Elo to ${elo}`)],
                 });
                 await refreshBoard(ctx);
-                return i.reply({ content: `✅ ${u} now has ${elo} Elo in ${md}.`, ephemeral: true });
+                return i.reply({ content: `✅ ${u} now has ${elo} Elo in ${md}.`, flags: MessageFlags.Ephemeral });
             }
             const m = await getMatch(i.options.getInteger("match"));
-            if (!m) return i.reply({ content: "Match not found.", ephemeral: true });
+            if (!m) return i.reply({ content: "Match not found.", flags: MessageFlags.Ephemeral });
             if (m.status === "done")
-                return i.reply({ content: "That match is already finished and rated.", ephemeral: true });
+                return i.reply({ content: "That match is already finished and rated.", flags: MessageFlags.Ephemeral });
             if (sub === "void") {
                 await q("UPDATE comp_matches SET status='void' WHERE id=$1", [m.id]);
                 await editMatchMsg(ctx, m, {
                     embeds: [ctx.embed(COLORS.grey).setDescription(`🚫 Match #${m.id} was cancelled by staff.`)],
                     components: [],
                 });
-                return i.reply({ content: `✅ Match #${m.id} voided.`, ephemeral: true });
+                return i.reply({ content: `✅ Match #${m.id} voided.`, flags: MessageFlags.Ephemeral });
             }
             if (sub === "resolve") {
                 const w = i.options.getUser("winner");
                 if (![m.challenger_id, m.opponent_id].includes(w.id))
-                    return i.reply({ content: "The winner must be one of the two players.", ephemeral: true });
+                    return i.reply({ content: "The winner must be one of the two players.", flags: MessageFlags.Ephemeral });
                 const s = i.options.getString("score").match(/^(\d+)\s*[-:]\s*(\d+)$/);
-                if (!s) return i.reply({ content: "Score like `3-1`.", ephemeral: true });
-                await i.deferReply({ ephemeral: true });
+                if (!s) return i.reply({ content: "Score like `3-1`.", flags: MessageFlags.Ephemeral });
+                await i.deferReply({ flags: MessageFlags.Ephemeral });
                 await applyResult(ctx, {
                     ...m,
                     winner_id: w.id,

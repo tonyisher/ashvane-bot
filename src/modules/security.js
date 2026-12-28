@@ -1,5 +1,5 @@
 // Security: anti-nuke, admin-permission guard, bot-add guard, anti-raid, anti-spam, quarantine, Bypass sync.
-import { AuditLogEvent as A, GuildVerificationLevel, PermissionFlagsBits as P, SlashCommandBuilder } from "discord.js";
+import { AuditLogEvent as A, GuildVerificationLevel, PermissionFlagsBits as P, SlashCommandBuilder, MessageFlags } from "discord.js";
 import { BOT_NAME, COMMUNITY_NAME, INVITE_URL } from "../config/brand.js";
 import { COLORS } from "../lib/context.js";
 import { getSetting, q, setSetting } from "../lib/db.js";
@@ -487,7 +487,7 @@ export default {
                 if (!ctx.canGrantAdmin(i.member))
                     return i.reply({
                         content: "Only Owner, Co-Owner or Manager can change security settings.",
-                        ephemeral: true,
+                        flags: MessageFlags.Ephemeral,
                     });
                 const cur = { ...DEFAULTS, ...(await getSetting("security", {})) };
                 if (i.options.getSubcommand() === "set") {
@@ -506,7 +506,7 @@ export default {
                 }
                 const line = (k, n) => `${cur[k] ? "🟢" : "🔴"} **${n}**`;
                 return i.reply({
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                     embeds: [
                         ctx
                             .embed()
@@ -527,26 +527,26 @@ export default {
             data: quarantineCmd,
             async run(i, ctx) {
                 if (ctx.staffLevel(i.member) < 3 && !ctx.isBypassed(i.member))
-                    return i.reply({ content: "Admins and above can use this.", ephemeral: true });
+                    return i.reply({ content: "Admins and above can use this.", flags: MessageFlags.Ephemeral });
                 const user = i.options.getUser("member");
                 if (i.options.getSubcommand() === "remove") {
                     const ok = await release(ctx, user.id, `ended early by ${i.user}`);
                     return i.reply({
                         content: ok ? `🔓 Released ${user}.` : `${user} isn't quarantined.`,
-                        ephemeral: true,
+                        flags: MessageFlags.Ephemeral,
                     });
                 }
                 const member = await ctx.guild.members.fetch(user.id).catch(() => null);
-                if (!member) return i.reply({ content: "That user is not in the server.", ephemeral: true });
+                if (!member) return i.reply({ content: "That user is not in the server.", flags: MessageFlags.Ephemeral });
                 if (ctx.isBypassed(member))
-                    return i.reply({ content: "That member has Bypass and cannot be quarantined.", ephemeral: true });
+                    return i.reply({ content: "That member has Bypass and cannot be quarantined.", flags: MessageFlags.Ephemeral });
                 const res = await quarantine(ctx, member, i.options.getString("reason"), {
                     by: `${i.user}`,
                     minutes: i.options.getInteger("minutes"),
                 });
                 return i.reply({
                     content: `🔒 ${user} quarantined until <t:${Math.floor(res.until / 1000)}:f>.`,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
             },
         },

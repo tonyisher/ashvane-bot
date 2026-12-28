@@ -1,5 +1,5 @@
 // Self-roles panel (#self-roles) and staff ticket-alerts panel (#staff-alerts).
-import { ActionRowBuilder, StringSelectMenuBuilder } from "discord.js";
+import { ActionRowBuilder, StringSelectMenuBuilder, MessageFlags } from "discord.js";
 import { COLORS } from "../lib/context.js";
 import { ensurePanel } from "../lib/panels.js";
 
@@ -119,7 +119,7 @@ function alertsPanel(ctx) {
 
 async function applyGroup(i, ctx, group) {
     const g = group === "alerts" ? ALERTS : GROUPS[group];
-    if (group === "alerts" && !ctx.isStaff(i.member)) return i.reply({ content: "Staff only.", ephemeral: true });
+    if (group === "alerts" && !ctx.isStaff(i.member)) return i.reply({ content: "Staff only.", flags: MessageFlags.Ephemeral });
     const all = g.options.map(([k]) => ctx.role(k)).filter(Boolean);
     const want = new Set(i.values.map((k) => ctx.role(k)).filter(Boolean));
     const add = all.filter((id) => want.has(id) && !i.member.roles.cache.has(id));
@@ -128,7 +128,7 @@ async function applyGroup(i, ctx, group) {
     if (remove.length) await i.member.roles.remove(remove, `Self roles: ${g.label}`);
     const fmt = (ids) => ids.map((id) => `<@&${id}>`).join(" ");
     return i.reply({
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
         content: [
             `**${g.label} updated.**`,
             add.length ? `➕ ${fmt(add)}` : "",

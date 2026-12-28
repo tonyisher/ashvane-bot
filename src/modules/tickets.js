@@ -11,6 +11,7 @@ import {
     StringSelectMenuBuilder,
     TextInputBuilder,
     TextInputStyle,
+    MessageFlags,
 } from "discord.js";
 import { BOT_NAME, COMMUNITY_NAME } from "../config/brand.js";
 import { INVITE, OUR_AD, SERVER_LINK } from "../config/content.js";
@@ -158,7 +159,7 @@ async function precheck(i, ctx, type, mode) {
     if (open) {
         await i.reply({
             content: `You already have an open ${TICKET_TYPES[type].label} ticket: <#${open.channel_id}>`,
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
         });
         return false;
     }
@@ -172,7 +173,7 @@ async function precheck(i, ctx, type, mode) {
         if (last && Date.now() - new Date(last.closed_at) < 24 * HOUR) {
             await i.reply({
                 content: `⏳ You can retest **${mode}** <t:${Math.floor((new Date(last.closed_at).getTime() + 24 * HOUR) / 1000)}:R>.`,
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
             return false;
         }
@@ -181,7 +182,7 @@ async function precheck(i, ctx, type, mode) {
 }
 
 async function createTicket(i, ctx, type, answers = {}, mode = null) {
-    await i.deferReply({ ephemeral: true });
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
     const cfg = TICKET_TYPES[type];
     const booster = !!i.member.premiumSince;
     const row = (
@@ -394,8 +395,8 @@ async function partnershipFlow(ch, t, member, ctx) {
 
 async function partnerAccept(i, ctx, t) {
     if (!canHandle(ctx, i.member, t))
-        return i.reply({ content: "Only partnership staff can do that.", ephemeral: true });
-    if (t.data.accepted) return i.reply({ content: "Already accepted.", ephemeral: true });
+        return i.reply({ content: "Only partnership staff can do that.", flags: MessageFlags.Ephemeral });
+    if (t.data.accepted) return i.reply({ content: "Already accepted.", flags: MessageFlags.Ephemeral });
     await i.deferUpdate();
     const ch = i.channel;
     const applicant = await ctx.guild.members.fetch(t.opener_id).catch(() => null);
@@ -496,10 +497,10 @@ async function partnerAccept(i, ctx, t) {
 
 // ---------------------------------------------------------------- claim / close
 async function claim(i, ctx, t, { force = false } = {}) {
-    if (!canHandle(ctx, i.member, t)) return i.reply({ content: "You can't claim this ticket.", ephemeral: true });
-    if (t.claimed_by === i.user.id) return i.reply({ content: "You already claimed this ticket.", ephemeral: true });
+    if (!canHandle(ctx, i.member, t)) return i.reply({ content: "You can't claim this ticket.", flags: MessageFlags.Ephemeral });
+    if (t.claimed_by === i.user.id) return i.reply({ content: "You already claimed this ticket.", flags: MessageFlags.Ephemeral });
     if (t.claimed_by && !(force || isFull(ctx, i.member)))
-        return i.reply({ content: `Already claimed by <@${t.claimed_by}>.`, ephemeral: true });
+        return i.reply({ content: `Already claimed by <@${t.claimed_by}>.`, flags: MessageFlags.Ephemeral });
     const forced = !!t.claimed_by;
     const ch = i.channel;
     for (const id of accessRoles(ctx, t))
@@ -534,7 +535,7 @@ async function claim(i, ctx, t, { force = false } = {}) {
 
 async function unclaim(i, ctx, t) {
     if (t.claimed_by !== i.user.id && !isFull(ctx, i.member))
-        return i.reply({ content: "Only the claimer or an admin can unclaim.", ephemeral: true });
+        return i.reply({ content: "Only the claimer or an admin can unclaim.", flags: MessageFlags.Ephemeral });
     for (const id of accessRoles(ctx, t)) await i.channel.permissionOverwrites.edit(id, { SendMessages: true });
     await q("UPDATE tickets SET claimed_by=NULL WHERE id=$1", [t.id]);
     i.channel.setName(channelName(t)).catch(() => {});
@@ -719,7 +720,7 @@ async function onMessage(msg, ctx) {
 // ---------------------------------------------------------------- interactions
 async function ticketFrom(i) {
     const t = await getByChannel(i.channelId);
-    if (!t) await i.reply({ content: "This isn't an open ticket.", ephemeral: true });
+    if (!t) await i.reply({ content: "This isn't an open ticket.", flags: MessageFlags.Ephemeral });
     return t;
 }
 const reasonModal = (id, title) =>
@@ -744,7 +745,7 @@ const selects = {
             i.message.edit(panel(ctx)).catch(() => {}); // reset the dropdown (not awaited: the modal must open within 3s)
             if (type === "tiertest") {
                 return i.reply({
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                     content: "⚔️ Which game mode do you want to be tested in?",
                     components: [
                         new ActionRowBuilder().addComponents(
@@ -779,7 +780,7 @@ const modals = {
         if (!t) return;
         const reason = i.fields.getTextInputValue("reason");
         if (action === "close") {
-            await i.reply({ content: "🔒 Closing…", ephemeral: true });
+            await i.reply({ content: "🔒 Closing…", flags: MessageFlags.Ephemeral });
             return closeTicket(ctx, t, i.user, reason);
         }
         if (action === "schedule") {
@@ -793,7 +794,7 @@ const modals = {
             });
             await m.pin().catch(() => {});
             await setData(t.id, { scheduled: reason });
-            return i.reply({ content: "🗓️ Scheduled and pinned.", ephemeral: true });
+            return i.reply({ content: "🗓️ Scheduled and pinned.", flags: MessageFlags.Ephemeral });
         }
     },
 };
@@ -806,16 +807,16 @@ const buttons = {
                 return claim(i, ctx, t);
             case "close":
                 if (i.user.id !== t.opener_id && !canHandle(ctx, i.member, t))
-                    return i.reply({ content: "You can't close this ticket.", ephemeral: true });
-                await i.reply({ content: "🔒 Closing…", ephemeral: true });
+                    return i.reply({ content: "You can't close this ticket.", flags: MessageFlags.Ephemeral });
+                await i.reply({ content: "🔒 Closing…", flags: MessageFlags.Ephemeral });
                 return closeTicket(ctx, t, i.user);
             case "closereason":
                 if (i.user.id !== t.opener_id && !canHandle(ctx, i.member, t))
-                    return i.reply({ content: "You can't close this ticket.", ephemeral: true });
+                    return i.reply({ content: "You can't close this ticket.", flags: MessageFlags.Ephemeral });
                 return i.showModal(reasonModal("tkr:close", "Close with reason"));
             case "schedule":
                 if (!canHandle(ctx, i.member, t))
-                    return i.reply({ content: "Only tier testers can schedule.", ephemeral: true });
+                    return i.reply({ content: "Only tier testers can schedule.", flags: MessageFlags.Ephemeral });
                 return i.showModal(
                     new ModalBuilder()
                         .setCustomId("tkr:schedule")
@@ -835,7 +836,7 @@ const buttons = {
             case "cr": {
                 const [, answer] = i.customId.split(":").slice(1);
                 if (i.user.id !== t.opener_id)
-                    return i.reply({ content: "Only the person who opened the ticket can answer.", ephemeral: true });
+                    return i.reply({ content: "Only the person who opened the ticket can answer.", flags: MessageFlags.Ephemeral });
                 if (answer === "accept") {
                     await i.update({ components: [] });
                     return closeTicket(ctx, t, i.user, t.data.closeRequest?.reason || "Close request accepted");
@@ -852,7 +853,7 @@ const buttons = {
         const t = await ticketFrom(i);
         if (!t) return;
         if (!canHandle(ctx, i.member, t))
-            return i.reply({ content: "Only partnership staff can do that.", ephemeral: true });
+            return i.reply({ content: "Only partnership staff can do that.", flags: MessageFlags.Ephemeral });
         if (action === "ourad")
             return i.reply({
                 content: `Here's our ad. Use the copy button in the corner:\n\`\`\`\n${OUR_AD}\n\`\`\``.slice(0, 2000),
@@ -884,7 +885,7 @@ const inTicket = (fn) => async (i, ctx) => {
 };
 const staffOnly = (fn) =>
     inTicket(async (i, ctx, t) =>
-        canHandle(ctx, i.member, t) ? fn(i, ctx, t) : i.reply({ content: "Staff only.", ephemeral: true }),
+        canHandle(ctx, i.member, t) ? fn(i, ctx, t) : i.reply({ content: "Staff only.", flags: MessageFlags.Ephemeral }),
     );
 const commands = [
     {
@@ -902,8 +903,8 @@ const commands = [
             .addStringOption((o) => o.setName("reason").setDescription("Reason")),
         run: inTicket(async (i, ctx, t) => {
             if (i.user.id !== t.opener_id && !canHandle(ctx, i.member, t))
-                return i.reply({ content: "You can't close this ticket.", ephemeral: true });
-            await i.reply({ content: "🔒 Closing…", ephemeral: true });
+                return i.reply({ content: "You can't close this ticket.", flags: MessageFlags.Ephemeral });
+            await i.reply({ content: "🔒 Closing…", flags: MessageFlags.Ephemeral });
             return closeTicket(ctx, t, i.user, i.options.getString("reason"));
         }),
     },
@@ -968,7 +969,7 @@ const commands = [
         run: staffOnly(async (i, ctx, t) => {
             const u = i.options.getUser("member");
             if (u.id === t.opener_id)
-                return i.reply({ content: "You can't remove the person who opened the ticket.", ephemeral: true });
+                return i.reply({ content: "You can't remove the person who opened the ticket.", flags: MessageFlags.Ephemeral });
             await i.channel.permissionOverwrites.delete(u.id).catch(() => {});
             return i.reply({
                 embeds: [ctx.embed(COLORS.orange).setDescription(`➖ ${u} was removed from the ticket.`)],
@@ -983,7 +984,7 @@ const commands = [
         run: staffOnly(async (i, ctx, t) => {
             const n = (t.booster ? "!" : "") + i.options.getString("name");
             await i.channel.setName(n);
-            return i.reply({ content: `✏️ Renamed to **${n}**.`, ephemeral: true });
+            return i.reply({ content: `✏️ Renamed to **${n}**.`, flags: MessageFlags.Ephemeral });
         }),
     },
     {
@@ -993,10 +994,10 @@ const commands = [
             .addUserOption((o) => o.setName("member").setDescription("Staff member").setRequired(true)),
         run: inTicket(async (i, ctx, t) => {
             if (t.claimed_by !== i.user.id && !isFull(ctx, i.member))
-                return i.reply({ content: "Only the claimer or an admin can transfer.", ephemeral: true });
+                return i.reply({ content: "Only the claimer or an admin can transfer.", flags: MessageFlags.Ephemeral });
             const m = await ctx.guild.members.fetch(i.options.getUser("member").id).catch(() => null);
             if (!m || !canHandle(ctx, m, t))
-                return i.reply({ content: "That person can't handle this ticket type.", ephemeral: true });
+                return i.reply({ content: "That person can't handle this ticket type.", flags: MessageFlags.Ephemeral });
             if (t.claimed_by) await i.channel.permissionOverwrites.delete(t.claimed_by).catch(() => {});
             for (const id of accessRoles(ctx, t))
                 await i.channel.permissionOverwrites.edit(id, { SendMessages: false });
