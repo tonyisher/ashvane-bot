@@ -230,6 +230,8 @@ async function createTicket(i, ctx, type, answers = {}, mode = null) {
     t.channel_id = ch.id;
 
     const alert = ctx.role(cfg.alert);
+    const modeTester = type === "tiertest" && mode ? ctx.role(`tester:${mode}`) : null;
+    const rolePings = [alert, modeTester].filter(Boolean);
     const welcome = ctx
         .embed(COLORS.brand)
         .setTitle(`${cfg.emoji} ${cfg.label}${mode ? ` · ${mode}` : ""} · Ticket #${pad(t.id)}`)
@@ -237,7 +239,7 @@ async function createTicket(i, ctx, type, answers = {}, mode = null) {
             [
                 `Hey ${i.user}, thanks for opening a ticket! ${booster ? "💎 **Booster priority ticket.**" : ""}`,
                 type === "tiertest"
-                    ? "A tier tester will claim this ticket and arrange a time with you. Use **🗓️ Schedule** once you agree on a time."
+                    ? `A ${modeTester ? `<@&${modeTester}>` : "tier tester"} will claim this ticket and arrange a time with you. Use **🗓️ Schedule** once you agree on a time.`
                     : "A staff member will be with you shortly. Please explain everything in the meantime.",
                 "",
                 "-# 🔒 Close it any time with the button below. Inactive tickets close after 24h (with a warning first).",
@@ -255,10 +257,10 @@ async function createTicket(i, ctx, type, answers = {}, mode = null) {
                 .setFooter(null),
         );
     await ch.send({
-        content: `${i.user}${alert ? ` <@&${alert}>` : ""}`,
+        content: `${i.user}${rolePings.map((id) => ` <@&${id}>`).join("")}`,
         embeds,
         components: type === "partnership" ? [] : controls(t),
-        allowedMentions: { users: [i.user.id], roles: alert ? [alert] : [] },
+        allowedMentions: { users: [i.user.id], roles: rolePings },
     });
 
     await ctx.send("log:tickets", {
