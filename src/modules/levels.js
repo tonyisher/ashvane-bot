@@ -1,6 +1,7 @@
 // Levels 1–15 from chatting. 15–25 XP per message (once a minute), Tag User earns 1.5×.
 // Level 5 / 10 / 15 roles; Level 15 unlocks self-promotion.
-import { AttachmentBuilder, SlashCommandBuilder, MessageFlags } from "discord.js";
+import { AttachmentBuilder, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { COMMUNITY_NAME } from "../config/brand.js";
 import { BRAND, brandGradient, circleImage, createCanvas, fitText, img, rr } from "../lib/canvas.js";
 import { COLORS } from "../lib/context.js";
 import { q } from "../lib/db.js";
@@ -27,6 +28,25 @@ async function migrate() {
     await q(
         "CREATE TABLE IF NOT EXISTS levels (user_id TEXT PRIMARY KEY, xp INT NOT NULL DEFAULT 0, level INT NOT NULL DEFAULT 0, messages INT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT now())",
     );
+
+    // One-time safety backup of the levels aggregate before adding message-event tracking.
+    // Additive only: copies existing rows once; never modifies or deletes source data.
+    await q("CREATE TABLE IF NOT EXISTS levels_backup_pre_message_events (LIKE levels INCLUDING ALL)");
+    await q(`
+        INSERT INTO levels_backup_pre_message_events (user_id, xp, level, messages, updated_at)
+        SELECT user_id, xp, level, messages, updated_at FROM levels
+        WHERE NOT EXISTS (SELECT 1 FROM levels_backup_pre_message_events LIMIT 1)
+    `);
+
+    // Tracks when each counted message was sent so period leaderboards (24h/7d/30d) work.
+    // Additive only: no existing data is modified; all-time leaderboard still uses levels.messages.
+    await q(
+        "CREATE TABLE IF NOT EXISTS message_events (id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+    );
+    await q("CREATE INDEX IF NOT EXISTS idx_message_events_created_at ON message_events (created_at DESC)");
+    await q(
+        "CREATE INDEX IF NOT EXISTS idx_message_events_user_created_at ON message_events (user_id, created_at DESC)",
+    );
 }
 
 async function syncRoles(member, level, ctx) {
@@ -42,6 +62,10 @@ async function onMessage(msg, ctx) {
     if (!msg.guild || msg.guild.id !== ctx.guild.id || msg.author.bot || !msg.member) return;
     if (NO_XP_CHANNELS.some((k) => ctx.channels[k] === msg.channelId)) return;
     if (msg.content.length < 2 && !msg.attachments.size) return;
+
+    // Record one event per qualifying message for period leaderboards (matches levels.messages semantics).
+    await q("INSERT INTO message_events (user_id) VALUES ($1)", [msg.author.id]);
+
     const now = Date.now();
     if (now - (last.get(msg.author.id) || 0) < COOLDOWN) {
         await q(
@@ -156,6 +180,25 @@ export async function rankCard(member, xp, ctx, rank = null) {
     return new AttachmentBuilder(await cv.encode("png"), { name: "rank.png" });
 }
 
+/** Period windows never exceed 30 days, so events older than that are only dead weight. */
+const MESSAGE_EVENT_RETENTION_DAYS = 31;
+
+async function pruneMessageEvents() {
+    await q(`DELETE FROM message_events WHERE created_at < now() - interval '${MESSAGE_EVENT_RETENTION_DAYS} days'`);
+}
+
+const PERIODS = {
+    "24h": { label: "last 24 hours", since: "24 hours" },
+    "7d": { label: "last 7 days", since: "7 days" },
+    "30d": { label: "last 30 days", since: "30 days" },
+    all: { label: "all time", since: null },
+};
+
+function periodWhere(since) {
+    // Parameterized interval (no string interpolation of user input).
+    return since ? "WHERE created_at >= now() - ($1::text || ' ago')::interval" : "";
+}
+
 const commands = [
     {
         data: new SlashCommandBuilder()
@@ -172,22 +215,73 @@ const commands = [
         },
     },
     {
-        data: new SlashCommandBuilder().setName("leaderboard").setDescription("Top 10 most active chatters"),
+        data: new SlashCommandBuilder()
+            .setName("leaderboard")
+            .setDescription("Top chatters by messages sent (defaults to all time)")
+            .addStringOption((o) =>
+                o
+                    .setName("period")
+                    .setDescription("Time period to rank by")
+                    .addChoices(
+                        { name: "Last 24 hours", value: "24h" },
+                        { name: "Last 7 days", value: "7d" },
+                        { name: "Last 30 days", value: "30d" },
+                        { name: "All time", value: "all" },
+                    ),
+            )
+            .addBooleanOption((o) =>
+                o.setName("public").setDescription("Post the leaderboard publicly (default: only you can see it)"),
+            ),
         async run(i, ctx) {
-            const rows = (await q("SELECT user_id, xp FROM levels ORDER BY xp DESC LIMIT 10")).rows;
-            const medal = ["🥇", "🥈", "🥉"];
-            const lines = rows.map(
-                (r, n) =>
-                    `${medal[n] || `**${n + 1}.**`} <@${r.user_id}>: level **${levelFromXp(r.xp).level}** · ${r.xp} XP`,
-            );
+            const periodKey = i.options.getString("period") || "all";
+            const isPublic = i.options.getBoolean("public") === true;
+            const period = PERIODS[periodKey] || PERIODS.all;
+            const params = period.since ? [period.since] : [];
+            const where = periodWhere(period.since);
+
+            let rows;
+            if (period.since) {
+                // Period view: count recorded message events in the window.
+                rows = (
+                    await q(
+                        `SELECT user_id, COUNT(*)::int AS messages
+             FROM message_events ${where}
+             GROUP BY user_id ORDER BY messages DESC LIMIT 10`,
+                        params,
+                    )
+                ).rows;
+            } else {
+                // All-time view: use the durable aggregate (includes history before event tracking).
+                rows = (await q("SELECT user_id, messages, xp FROM levels ORDER BY messages DESC, xp DESC LIMIT 10"))
+                    .rows;
+            }
+
+            const totalRow = period.since
+                ? (await q(`SELECT COUNT(*)::int AS c FROM message_events ${where}`, params)).rows[0]
+                : (await q("SELECT COALESCE(SUM(messages),0)::int AS c FROM levels")).rows[0];
+            const total = totalRow?.c ?? 0;
+
+            const medal = ["??", "??", "??"];
+            const lines = rows.map((r, n) => {
+                const count = Number(r.messages ?? 0);
+                const label = count === 1 ? "message" : "messages";
+                return `${medal[n] || `**${n + 1}.**`} <@${r.user_id}>: **${count.toLocaleString("en-US")}** ${label}`;
+            });
+
+            const embed = ctx
+                .embed(COLORS.brand)
+                .setAuthor({ name: COMMUNITY_NAME, iconURL: ctx.guild.iconURL() ?? undefined })
+                .setTitle("?? Message Leaderboard")
+                .setDescription(
+                    (lines.join("\n") || "No messages counted in this period yet.") +
+                        `\n\n*${period.label} • ${total.toLocaleString("en-US")} messages counted*`,
+                )
+                .setFooter({ text: `${COMMUNITY_NAME} • /leaderboard` });
+
             return i.reply({
-                embeds: [
-                    ctx
-                        .embed(COLORS.brand)
-                        .setTitle("🏆 Level leaderboard")
-                        .setDescription(lines.join("\n") || "Nobody has XP yet. Start chatting!"),
-                ],
+                embeds: [embed],
                 allowedMentions: { parse: [] },
+                ...(isPublic ? {} : { flags: MessageFlags.Ephemeral }),
             });
         },
     },
@@ -226,6 +320,8 @@ export default {
     name: "levels",
     async init() {
         await migrate();
+        await pruneMessageEvents().catch((e) => log.error("message events prune", e));
+        setInterval(() => pruneMessageEvents().catch((e) => log.error("message events prune", e)), 24 * 60 * 60 * 1000);
     },
     events: { messageCreate: (m, ctx) => onMessage(m, ctx).catch((e) => log.error("levels", e)) },
     commands,
