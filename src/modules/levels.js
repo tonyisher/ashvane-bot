@@ -261,7 +261,7 @@ const commands = [
                 : (await q("SELECT COALESCE(SUM(messages),0)::int AS c FROM levels")).rows[0];
             const total = totalRow?.c ?? 0;
 
-            const medal = ["??", "??", "??"];
+            const medal = [":first_place:", ":second_place:", ":third_place:"];
             const lines = rows.map((r, n) => {
                 const count = Number(r.messages ?? 0);
                 const label = count === 1 ? "message" : "messages";
@@ -271,7 +271,7 @@ const commands = [
             const embed = ctx
                 .embed(COLORS.brand)
                 .setAuthor({ name: COMMUNITY_NAME, iconURL: ctx.guild.iconURL() ?? undefined })
-                .setTitle("?? Message Leaderboard")
+                .setTitle(":medal: Message Leaderboard")
                 .setDescription(
                     (lines.join("\n") || "No messages counted in this period yet.") +
                         `\n\n*${period.label} • ${total.toLocaleString("en-US")} messages counted*`,
