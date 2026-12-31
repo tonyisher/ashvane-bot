@@ -51,6 +51,17 @@ const MODULES = [
 ctx.modules = MODULES.map((m) => m.name);
 await checkEnv(); // exits if the bot token or database is missing/unreachable; logs what else is missing
 
+// Single-instance guarantee: hold a session-level Postgres advisory lock for the process lifetime.
+// If another Ashvane instance is already running, this one refuses to boot instead of double-processing events.
+// The lock releases automatically when the process exits or its connection dies.
+const INSTANCE_LOCK_KEY = 0x41555144; // arbitrary stable key ("AUQD")
+const instanceLock = await db.connect();
+const lockRow = (await instanceLock.query("SELECT pg_try_advisory_lock($1) AS ok", [INSTANCE_LOCK_KEY])).rows[0];
+if (!lockRow.ok) {
+    log.error("Another Ashvane instance is already running (DB advisory lock held) - refusing to start.");
+    process.exit(1);
+}
+
 const client = new Client({
     intents: [
         I.Guilds,
@@ -71,8 +82,15 @@ const client = new Client({
 
 client.once(Events.ClientReady, async (c) => {
     log.info(`Logged in as ${c.user.tag}`);
-    await migrate();
-    await ctx.load(client);
+    try {
+        await migrate();
+        await ctx.load(client);
+    } catch (e) {
+        // Without the DB migrate or context (roles/channels) the bot can do nothing useful. Fail loudly
+        // and let the supervisor (systemd) restart us, instead of idling with no commands registered.
+        log.error("Startup failed during DB migrate / context load - refusing to serve", e);
+        process.exit(1);
+    }
     for (const m of MODULES)
         if (m.init)
             await Promise.resolve()
@@ -105,6 +123,9 @@ for (const m of MODULES)
 async function shutdown() {
     log.info("Shutting down");
     await client.destroy();
+    // db.end() only closes IDLE pool clients; the advisory-lock client is checked out for the
+    // process lifetime, so release it back to the pool or shutdown hangs forever.
+    instanceLock.release();
     await db.end();
     process.exit(0);
 }

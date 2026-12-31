@@ -147,7 +147,8 @@ export function dashboardRoutes(r, ctx) {
     const wrap = (fn) => (req, res, next) =>
         Promise.resolve(fn(req, res)).catch((e) => {
             log.error("dashboard", e);
-            res.status(500).json({ error: e.rawError?.message || e.message || "Something went wrong." });
+            // Do not leak internal error details (pg constraints, table names) to the browser.
+            res.status(500).json({ error: "Something went wrong. Staff have been notified." });
         });
     const audit = (s, text) =>
         ctx.send("log:mod", {

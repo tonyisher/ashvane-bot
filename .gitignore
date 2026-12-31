@@ -4,3 +4,7 @@ node_modules/
 deploy/
 AGENTS.md
 basemind.toml
+data/session-secret
+.env
+.env.*
+!.env.example

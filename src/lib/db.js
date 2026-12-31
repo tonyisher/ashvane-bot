@@ -1,7 +1,34 @@
 import pg from "pg";
+import { log } from "./logger.js";
 
-export const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+export const db = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 10,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 30_000,
+    statement_timeout: 30_000,
+});
 export const q = (text, params) => db.query(text, params);
+
+// pg-pool emits 'error' on the Pool when an IDLE client errors (e.g. DB restart); with no listener,
+// EventEmitter throws and crashes the process. Log it and let the pool evict the dead client.
+db.on("error", (e) => log.error("pg pool", e));
+
+/** Run fn(client) inside a transaction. Rolls back on any error; always releases the client. */
+export async function tx(fn) {
+    const client = await db.connect();
+    try {
+        await client.query("BEGIN");
+        const out = await fn(client);
+        await client.query("COMMIT");
+        return out;
+    } catch (e) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw e;
+    } finally {
+        client.release();
+    }
+}
 
 // Simple settings store (JSON values)
 export async function getSetting(key, fallback = null) {

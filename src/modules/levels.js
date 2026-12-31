@@ -242,6 +242,8 @@ const commands = [
         async run(i, ctx) {
             const periodKey = i.options.getString("period") || "all";
             const isPublic = i.options.getBoolean("public") === true;
+            // Leaderboard queries can exceed Discord's 3s interaction window; always defer first.
+            await i.deferReply(isPublic ? {} : { flags: MessageFlags.Ephemeral });
             const period = PERIODS[periodKey] || PERIODS.all;
             const params = period.interval ? [period.interval] : [];
             const where = period.interval ? PERIOD_WHERE : "";
@@ -251,7 +253,7 @@ const commands = [
                 // Period view: count recorded message events in the window (from the DB, durable across restarts/updates).
                 rows = (
                     await q(
-                        `SELECT user_id, COUNT(*)::int AS messages
+                        `SELECT user_id, COUNT(*)::bigint AS messages
              FROM message_events ${where}
              GROUP BY user_id ORDER BY messages DESC LIMIT 10`,
                         params,
@@ -264,9 +266,9 @@ const commands = [
             }
 
             const totalRow = period.interval
-                ? (await q(`SELECT COUNT(*)::int AS c FROM message_events ${where}`, params)).rows[0]
+                ? (await q(`SELECT COUNT(*)::bigint AS c FROM message_events ${where}`, params)).rows[0]
                 : (await q("SELECT COALESCE(SUM(messages),0)::bigint AS c FROM levels")).rows[0];
-            const total = totalRow?.c ?? 0;
+            const total = Number(totalRow?.c ?? 0);
 
             const medal = ["🥇", "🥈", "🥉"];
             const lines = rows.map((r, n) => {
@@ -285,11 +287,7 @@ const commands = [
                 )
                 .setFooter({ text: `${COMMUNITY_NAME} • /leaderboard` });
 
-            return i.reply({
-                embeds: [embed],
-                allowedMentions: { parse: [] },
-                ...(isPublic ? {} : { flags: MessageFlags.Ephemeral }),
-            });
+            return i.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
         },
     },
     {

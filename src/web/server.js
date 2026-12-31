@@ -3,6 +3,8 @@
 //   <TRANSCRIPTS_URL host> → ticket transcripts
 import express from "express";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { BOT_NAME, COMMUNITY_NAME } from "../config/brand.js";
 import { q } from "../lib/db.js";
 import { log } from "../lib/logger.js";
@@ -10,9 +12,28 @@ import { dashboardRoutes, migrateDashboard } from "./dashboard.js";
 import { renderTranscript } from "./render-transcript.js";
 import { verifyRoutes } from "./verify.js";
 
-// Cookie-signing secret. SESSION_SECRET is optional (warned at startup): without it a random
-// per-boot secret is used, so everyone is logged out whenever the process restarts.
-const EPHEMERAL_SECRET = crypto.randomBytes(32).toString("hex");
+// Cookie-signing secret. SESSION_SECRET is preferred (warned at startup). If it is not set, a random
+// secret is generated and persisted to data/session-secret (0600) so sessions and verify IP/fingerprint
+// hashes stay valid across restarts instead of silently resetting every boot.
+const SECRET_FILE = path.resolve("data", "session-secret");
+function loadOrCreateSecret() {
+    try {
+        if (fs.existsSync(SECRET_FILE)) {
+            const existing = fs.readFileSync(SECRET_FILE, "utf8").trim();
+            // An empty/truncated file would become a forgeable empty HMAC key - regenerate instead.
+            if (existing.length >= 32) return existing;
+            log.warn("data/session-secret is empty or too short - generating a fresh one");
+        }
+        const secret = crypto.randomBytes(32).toString("hex");
+        fs.writeFileSync(SECRET_FILE, secret, { mode: 0o600 });
+        log.warn("SESSION_SECRET not set - generated and persisted a random secret to data/session-secret");
+        return secret;
+    } catch (e) {
+        log.error("SESSION_SECRET not set and data/session-secret could not be created - falling back to a per-boot secret", e);
+        return crypto.randomBytes(32).toString("hex");
+    }
+}
+const EPHEMERAL_SECRET = loadOrCreateSecret();
 export const sessionSecret = () => process.env.SESSION_SECRET || EPHEMERAL_SECRET;
 export const sign = (obj) => {
     const b = Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -35,7 +56,13 @@ export const cookies = (req) =>
             .filter((p) => p[0])
             .map(([k, ...v]) => [k, decodeURIComponent(v.join("="))]),
     );
-export const clientIp = (req) => req.get("cf-connecting-ip") || req.socket.remoteAddress;
+// Only trust the Cloudflare-forwarded IP when the direct peer is our local reverse proxy (Caddy on loopback);
+// otherwise use the socket address. Prevents cf-connecting-ip spoofing if the origin is ever exposed directly.
+export const clientIp = (req) => {
+    const remote = req.socket?.remoteAddress || "";
+    const isLoopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote);
+    return (isLoopback && req.get("cf-connecting-ip")) || remote;
+};
 
 const onHost = (h, router) => (req, res, next) =>
     (req.hostname || "").startsWith(h) ? router(req, res, next) : next();
